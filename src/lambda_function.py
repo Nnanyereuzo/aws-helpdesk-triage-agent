@@ -26,7 +26,12 @@ SYSTEM_PROMPT = (
     '"category" (one of: ' + ", ".join(CATEGORIES) + "), "
     '"urgency" (one of: ' + ", ".join(URGENCIES) + "), "
     '"suggested_steps" (a list of 1 to 3 short first-line fix steps the user can try). '
-    "Use critical only when many people or a core business system are affected. "
+    "Rate urgency using these rules: "
+    "critical = many people or a core business system cannot work at all; "
+    "high = one person cannot do their main work, or a possible security issue; "
+    "medium = one person is slowed down but has a workaround; "
+    "low = a minor annoyance, cosmetic issue or general question. "
+    "If unsure between two levels, choose the lower one. "
     "Never ask for passwords or personal data in the steps."
 )
 
