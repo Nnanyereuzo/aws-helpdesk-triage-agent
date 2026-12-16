@@ -1,35 +1,35 @@
 variable "region" {
-  description = "AWS region to deploy into. The free plan locks this project to Stockholm."
+  description = "AWS region for all resources"
   type        = string
   default     = "eu-north-1"
 }
 
 variable "project" {
-  description = "Short project name, used in resource names and tags."
+  description = "Project name, used in resource names and tags"
   type        = string
   default     = "helpdesk-triage"
 }
 
 variable "environment" {
-  description = "Environment name, added to resource names (for example dev or prod)."
+  description = "Environment name, added to the end of resource names"
   type        = string
   default     = "dev"
 }
 
 variable "lambda_runtime" {
-  description = "Python runtime for the Lambda function."
+  description = "Python runtime for the Lambda function"
   type        = string
   default     = "python3.13"
 }
 
 variable "lambda_timeout_seconds" {
-  description = "How long Lambda may run before it's stopped. Must be longer than the AI timeout."
+  description = "Maximum run time for the Lambda function"
   type        = number
   default     = 15
 }
 
 variable "ai_provider" {
-  description = "Which AI to use: openai, bedrock or none."
+  description = "Which AI to use for triage: openai, bedrock or none"
   type        = string
   default     = "openai"
 
@@ -40,37 +40,37 @@ variable "ai_provider" {
 }
 
 variable "ai_model" {
-  description = "Model name for the chosen AI provider."
+  description = "AI model used for triage"
   type        = string
   default     = "gpt-4o-mini"
 }
 
 variable "ai_timeout_seconds" {
-  description = "How long to wait for the AI before saving the ticket as unclassified."
+  description = "How long to wait for the AI before giving up"
   type        = number
   default     = 8
 }
 
 variable "openai_secret_name" {
-  description = "Name of the Secrets Manager secret holding the OpenAI key. Created by hand, not by Terraform, so the key never lands in state."
+  description = "Name of the Secrets Manager secret holding the OpenAI API key"
   type        = string
   default     = "helpdesk-triage/openai-api-key"
 }
 
 variable "throttle_rate_limit" {
-  description = "Steady requests per second allowed by API Gateway."
+  description = "Average requests per second allowed on the API"
   type        = number
   default     = 5
 }
 
 variable "throttle_burst_limit" {
-  description = "Short burst of requests allowed above the steady rate."
+  description = "Short burst of requests allowed on the API"
   type        = number
   default     = 10
 }
 
 variable "log_retention_days" {
-  description = "How long to keep Lambda logs in CloudWatch."
+  description = "How many days to keep Lambda logs (30 gives time to investigate incidents)"
   type        = number
-  default     = 14
+  default     = 30
 }
