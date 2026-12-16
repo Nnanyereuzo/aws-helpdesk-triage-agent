@@ -47,12 +47,22 @@ def _get_openai_key():
     global _openai_key_cache
     if _openai_key_cache is None:
         secret = boto3.client("secretsmanager").get_secret_value(SecretId=OPENAI_SECRET_ARN)
-        value = secret["SecretString"]
-        try:
-            value = json.loads(value)["OPENAI_API_KEY"]
-        except (ValueError, KeyError, TypeError):
-            pass  # secret stored as plain text
-        _openai_key_cache = value.strip()
+        value = secret["SecretString"].strip()
+        for _ in range(2):  # also handles a JSON value pasted inside the secret by mistake
+            try:
+                data = json.loads(value)
+            except ValueError:
+                break  # plain text: this is the key
+            if not isinstance(data, dict):
+                break
+            # Accept OPENAI_API_KEY in any letter case, or a secret with a single key/value pair.
+            matches = [v for k, v in data.items() if k.strip().upper() == "OPENAI_API_KEY"]
+            if not matches and len(data) == 1:
+                matches = list(data.values())
+            if not matches:
+                raise KeyError("Secret has no OPENAI_API_KEY entry")
+            value = str(matches[0]).strip()
+        _openai_key_cache = value.strip().strip('"')
     return _openai_key_cache
 
 
