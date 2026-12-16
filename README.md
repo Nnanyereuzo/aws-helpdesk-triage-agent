@@ -41,7 +41,7 @@ Stockholm region (eu-north-1). I planned London for UK data residency, but the f
 Project status
 [x] Phase 1: Secure AWS setup (MFA, budget alert, role-based access)
 [x] Phase 2: Basic version (API saves a ticket, no AI yet)
-[ ] Phase 3: Add the AI agent (Bedrock)
+[x] Phase 3: Add the AI agent (Bedrock)
 [ ] Phase 4: Rebuild everything in Terraform
 [ ] Phase 5: GitHub Actions pipeline with OIDC and Checkov
 [ ] Phase 6: Hardening and write-up
