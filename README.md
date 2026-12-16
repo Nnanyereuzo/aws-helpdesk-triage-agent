@@ -6,8 +6,6 @@ I'm building this to practise agentic AI, cloud security and DevOps alongside my
 
 ![Architecture diagram](docs/architecture.svg)
 
-Solid = built. Dashed = planned.
-
 ## How it works
 
 1. An IT user sends an issue to **API Gateway** (`POST /tickets`).
