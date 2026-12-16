@@ -128,7 +128,16 @@ def triage_issue(issue):
         result["triage_status"] = "ok"
         return result
     except Exception as error:  # AI is a bonus, not a dependency
-        print(json.dumps({"level": "WARN", "message": "AI triage failed", "error": type(error).__name__}))
+        log = {"level": "WARN", "message": "AI triage failed", "error": type(error).__name__}
+        if isinstance(error, urllib.error.HTTPError):
+            log["http_status"] = error.code
+            try:
+                log["detail"] = json.loads(error.read().decode("utf-8"))["error"]["message"][:300]
+            except Exception:
+                pass
+        else:
+            log["detail"] = str(error)[:300]
+        print(json.dumps(log))
         unclassified["triage_status"] = "failed"
         return unclassified
 
