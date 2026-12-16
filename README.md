@@ -4,7 +4,7 @@ An AI agent that triages IT help desk tickets. Someone reports an IT problem, th
 
 I'm building this to practise agentic AI, cloud security and DevOps alongside my Digital Witch Cohort 7 training. I'm doing the AWS setup by hand first so I understand each piece, then rebuilding it all in Terraform with a GitHub Actions pipeline.
 
-![Architecture diagram](docs/architecture.svg)
+![Architecture diagram](docs/architecture.drawio.svg)
 
 Solid = built. Dashed = planned.
 
