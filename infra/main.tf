@@ -14,6 +14,7 @@ data "aws_secretsmanager_secret" "api_key" {
 # ---------- DynamoDB: the ticket store ----------
 
 resource "aws_dynamodb_table" "tickets" {
+  #checkov:skip=CKV_AWS_119:Encrypted at rest with an AWS-owned key. A customer-managed KMS key adds cost and key management this practice build does not need.
   name         = "helpdesk-tickets-${var.environment}"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "ticket_id"
@@ -52,7 +53,7 @@ resource "aws_iam_role" "lambda" {
   assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
 }
 
-# What the role may do: three narrow permissions, each tied to one resource.
+# What the role may do: narrow permissions, each tied to one resource where AWS allows it.
 data "aws_iam_policy_document" "lambda_permissions" {
   statement {
     sid       = "WriteOwnLogs"
@@ -70,6 +71,13 @@ data "aws_iam_policy_document" "lambda_permissions" {
     sid       = "ReadOpenAIKeyOnly"
     actions   = ["secretsmanager:GetSecretValue"]
     resources = [data.aws_secretsmanager_secret.openai.arn]
+  }
+
+  # X-Ray does not support limiting these two actions to one resource, so "*" is required here.
+  statement {
+    sid       = "SendTraces"
+    actions   = ["xray:PutTraceSegments", "xray:PutTelemetryRecords"]
+    resources = ["*"]
   }
 }
 
@@ -91,11 +99,18 @@ data "archive_file" "lambda" {
 
 # Created before the function, so logs have a retention period from day one.
 resource "aws_cloudwatch_log_group" "lambda" {
+  #checkov:skip=CKV_AWS_158:CloudWatch Logs are already encrypted at rest by AWS. These logs hold no keys or ticket text, so a customer-managed KMS key is not needed.
+  #checkov:skip=CKV_AWS_338:Kept for 30 days on purpose. Long enough to investigate incidents, without holding personal data (such as IP addresses in the access logs) longer than needed.
   name              = "/aws/lambda/${local.name}"
   retention_in_days = var.log_retention_days
 }
 
 resource "aws_lambda_function" "triage" {
+  #checkov:skip=CKV_AWS_115:API Gateway throttling (5 requests a second, burst 10) already caps how often this runs.
+  #checkov:skip=CKV_AWS_116:A dead letter queue only applies to background (async) calls. This function is called live by API Gateway and errors go straight back to the caller.
+  #checkov:skip=CKV_AWS_117:No private resources to reach, so no VPC. All services used are AWS-managed and access is controlled by IAM.
+  #checkov:skip=CKV_AWS_272:Code only reaches AWS through the reviewed GitHub Actions pipeline with a manual approval step.
+  #checkov:skip=CKV_AWS_173:Environment variables hold only names and ARNs, no secrets. Secrets are kept in Secrets Manager.
   function_name    = local.name
   role             = aws_iam_role.lambda.arn
   runtime          = var.lambda_runtime
@@ -105,6 +120,11 @@ resource "aws_lambda_function" "triage" {
   source_code_hash = data.archive_file.lambda.output_base64sha256
   timeout          = var.lambda_timeout_seconds
   memory_size      = 128
+
+  # X-Ray tracing: records every run of the function, how long it took and whether it failed.
+  tracing_config {
+    mode = "Active"
+  }
 
   environment {
     variables = {
@@ -148,6 +168,8 @@ resource "aws_apigatewayv2_route" "post_tickets" {
 
 # Access logs: one line per request, so we can see who called the API, when, and what happened.
 resource "aws_cloudwatch_log_group" "api_access" {
+  #checkov:skip=CKV_AWS_158:CloudWatch Logs are already encrypted at rest by AWS. These logs hold no keys or ticket text, so a customer-managed KMS key is not needed.
+  #checkov:skip=CKV_AWS_338:Kept for 30 days on purpose. Long enough to investigate incidents, without holding personal data (such as IP addresses in the access logs) longer than needed.
   name              = "/aws/apigateway/${local.name}-access"
   retention_in_days = var.log_retention_days
 }
@@ -211,6 +233,13 @@ data "aws_iam_policy_document" "authorizer_permissions" {
     actions   = ["secretsmanager:GetSecretValue"]
     resources = [data.aws_secretsmanager_secret.api_key.arn]
   }
+
+  # X-Ray does not support limiting these two actions to one resource, so "*" is required here.
+  statement {
+    sid       = "SendTraces"
+    actions   = ["xray:PutTraceSegments", "xray:PutTelemetryRecords"]
+    resources = ["*"]
+  }
 }
 
 resource "aws_iam_role_policy" "authorizer" {
@@ -220,12 +249,19 @@ resource "aws_iam_role_policy" "authorizer" {
 }
 
 resource "aws_cloudwatch_log_group" "authorizer" {
+  #checkov:skip=CKV_AWS_158:CloudWatch Logs are already encrypted at rest by AWS. These logs hold no keys or ticket text, so a customer-managed KMS key is not needed.
+  #checkov:skip=CKV_AWS_338:Kept for 30 days on purpose. Long enough to investigate incidents, without holding personal data (such as IP addresses in the access logs) longer than needed.
   name              = "/aws/lambda/${local.name}-authorizer"
   retention_in_days = var.log_retention_days
 }
 
 # Same code package as the triage function, different handler file (src/authorizer.py).
 resource "aws_lambda_function" "authorizer" {
+  #checkov:skip=CKV_AWS_115:API Gateway throttling (5 requests a second, burst 10) already caps how often this runs.
+  #checkov:skip=CKV_AWS_116:A dead letter queue only applies to background (async) calls. This function is called live by API Gateway and errors go straight back to the caller.
+  #checkov:skip=CKV_AWS_117:No private resources to reach, so no VPC. All services used are AWS-managed and access is controlled by IAM.
+  #checkov:skip=CKV_AWS_272:Code only reaches AWS through the reviewed GitHub Actions pipeline with a manual approval step.
+  #checkov:skip=CKV_AWS_173:Environment variables hold only names and ARNs, no secrets. Secrets are kept in Secrets Manager.
   function_name    = "${local.name}-authorizer"
   role             = aws_iam_role.authorizer.arn
   runtime          = var.lambda_runtime
@@ -235,6 +271,11 @@ resource "aws_lambda_function" "authorizer" {
   source_code_hash = data.archive_file.lambda.output_base64sha256
   timeout          = 5
   memory_size      = 128
+
+  # X-Ray tracing: records every run of the function, how long it took and whether it failed.
+  tracing_config {
+    mode = "Active"
+  }
 
   environment {
     variables = {

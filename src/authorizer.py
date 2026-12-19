@@ -8,18 +8,25 @@ The key itself is never logged.
 import hmac
 import json
 import os
+import time
 
 import boto3
 
 API_KEY_SECRET_ARN = os.environ.get("API_KEY_SECRET_ARN", "")
 
+# How long to remember the key before checking the safe again.
+# Short enough that a changed (rotated) key takes effect within a few minutes,
+# long enough that we don't pay to read the secret on every request.
+CACHE_SECONDS = 300
+
 _api_key_cache = None
+_api_key_fetched_at = 0.0
 
 
 def _get_api_key():
-    """Fetch the API key from Secrets Manager once, then reuse it while Lambda stays warm."""
-    global _api_key_cache
-    if _api_key_cache is None:
+    """Fetch the API key from Secrets Manager, then reuse it for up to CACHE_SECONDS."""
+    global _api_key_cache, _api_key_fetched_at
+    if _api_key_cache is None or time.monotonic() - _api_key_fetched_at > CACHE_SECONDS:
         secret = boto3.client("secretsmanager").get_secret_value(SecretId=API_KEY_SECRET_ARN)
         value = secret["SecretString"].strip()
         try:
@@ -35,6 +42,7 @@ def _get_api_key():
                 raise KeyError("Secret has no API_KEY entry")
             value = str(matches[0])
         _api_key_cache = value.strip().strip('"')
+        _api_key_fetched_at = time.monotonic()
     return _api_key_cache
 
 

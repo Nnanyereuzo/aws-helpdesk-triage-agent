@@ -1,5 +1,4 @@
 """Unit tests for the API key authorizer. No AWS calls are made: Secrets Manager is replaced with a fake."""
-import importlib
 import os
 import sys
 import types
@@ -36,6 +35,7 @@ class AuthorizerTests(unittest.TestCase):
     def setUp(self):
         secret_store["value"] = "correct-key-123"
         authorizer._api_key_cache = None
+        authorizer._api_key_fetched_at = 0.0
         authorizer.boto3.client = lambda name: _FakeSecrets()
 
     def test_correct_key_allowed(self):
@@ -70,6 +70,18 @@ class AuthorizerTests(unittest.TestCase):
             authorizer.lambda_handler(event_with("wrong-key"), None)
         self.assertNotIn("correct-key-123", output.getvalue())
         self.assertNotIn("wrong-key", output.getvalue())
+
+    def test_new_key_used_after_cache_expires(self):
+        # First request reads the old key from the safe and remembers it.
+        self.assertEqual(authorizer.lambda_handler(event_with("correct-key-123"), None), {"isAuthorized": True})
+        # The key is changed (rotated) in Secrets Manager.
+        secret_store["value"] = "new-key-456"
+        # Straight away, the remembered old key is still used.
+        self.assertEqual(authorizer.lambda_handler(event_with("new-key-456"), None), {"isAuthorized": False})
+        # Pretend more than CACHE_SECONDS have passed: the safe is read again and only the new key works.
+        authorizer._api_key_fetched_at -= authorizer.CACHE_SECONDS + 1
+        self.assertEqual(authorizer.lambda_handler(event_with("new-key-456"), None), {"isAuthorized": True})
+        self.assertEqual(authorizer.lambda_handler(event_with("correct-key-123"), None), {"isAuthorized": False})
 
 
 if __name__ == "__main__":
