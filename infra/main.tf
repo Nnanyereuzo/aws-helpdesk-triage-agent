@@ -1,5 +1,10 @@
+data "aws_caller_identity" "current" {}
+
 locals {
   name = "${var.project}-${var.environment}"
+
+  # Permissions boundary, made by hand in IAM: the most any role created here could ever be allowed to do.
+  boundary_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project}-lambda-boundary"
 }
 
 # Look up the hand-made secrets by name. This reads their ARNs only, never the keys themselves.
@@ -49,8 +54,9 @@ data "aws_iam_policy_document" "lambda_assume" {
 }
 
 resource "aws_iam_role" "lambda" {
-  name               = "${local.name}-role"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+  name                 = "${local.name}-role"
+  assume_role_policy   = data.aws_iam_policy_document.lambda_assume.json
+  permissions_boundary = local.boundary_arn
 }
 
 # What the role may do: narrow permissions, each tied to one resource where AWS allows it.
@@ -217,8 +223,9 @@ resource "aws_lambda_permission" "api_gateway" {
 
 # Its own role, separate from the triage function: it can only write its logs and read the API key.
 resource "aws_iam_role" "authorizer" {
-  name               = "${local.name}-authorizer-role"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+  name                 = "${local.name}-authorizer-role"
+  assume_role_policy   = data.aws_iam_policy_document.lambda_assume.json
+  permissions_boundary = local.boundary_arn
 }
 
 data "aws_iam_policy_document" "authorizer_permissions" {
