@@ -64,8 +64,9 @@ jobs:
           directory: infra
           framework: terraform
           quiet: true
-          # Report findings without failing the build yet. We review them, then switch this off in Phase 6.
-          soft_fail: true
+          # Blocking: any failed security check stops the pipeline before anything touches AWS.
+          # Rules that don't fit this design are skipped in main.tf, each with a written reason.
+          soft_fail: false
 
   # 2. Plan: log in to AWS with OIDC (no stored keys) and preview the changes.
   plan:
