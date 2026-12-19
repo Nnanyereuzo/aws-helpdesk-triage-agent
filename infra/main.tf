@@ -2,9 +2,13 @@ locals {
   name = "${var.project}-${var.environment}"
 }
 
-# Look up the hand-made secret by name. This reads its ARN only, never the key itself.
+# Look up the hand-made secrets by name. This reads their ARNs only, never the keys themselves.
 data "aws_secretsmanager_secret" "openai" {
   name = var.openai_secret_name
+}
+
+data "aws_secretsmanager_secret" "api_key" {
+  name = var.api_key_secret_name
 }
 
 # ---------- DynamoDB: the ticket store ----------
@@ -133,10 +137,13 @@ resource "aws_apigatewayv2_integration" "lambda" {
 }
 
 # Only POST /tickets is accepted. Anything else gets a 404 and never reaches Lambda.
+# Every request must pass the API key check first (see the authorizer section below).
 resource "aws_apigatewayv2_route" "post_tickets" {
-  api_id    = aws_apigatewayv2_api.http.id
-  route_key = "POST /tickets"
-  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "POST /tickets"
+  target             = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  authorization_type = "CUSTOM"
+  authorizer_id      = aws_apigatewayv2_authorizer.api_key.id
 }
 
 resource "aws_apigatewayv2_stage" "default" {
@@ -157,4 +164,85 @@ resource "aws_lambda_permission" "api_gateway" {
   function_name = aws_lambda_function.triage.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.http.execution_arn}/*/POST/tickets"
+}
+
+# ---------- API key check: a small Lambda authorizer ----------
+
+# Its own role, separate from the triage function: it can only write its logs and read the API key.
+resource "aws_iam_role" "authorizer" {
+  name               = "${local.name}-authorizer-role"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "authorizer_permissions" {
+  statement {
+    sid       = "WriteOwnLogs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.authorizer.arn}:*"]
+  }
+
+  statement {
+    sid       = "ReadApiKeyOnly"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [data.aws_secretsmanager_secret.api_key.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "authorizer" {
+  name   = "${local.name}-authorizer-permissions"
+  role   = aws_iam_role.authorizer.id
+  policy = data.aws_iam_policy_document.authorizer_permissions.json
+}
+
+resource "aws_cloudwatch_log_group" "authorizer" {
+  name              = "/aws/lambda/${local.name}-authorizer"
+  retention_in_days = var.log_retention_days
+}
+
+# Same code package as the triage function, different handler file (src/authorizer.py).
+resource "aws_lambda_function" "authorizer" {
+  function_name    = "${local.name}-authorizer"
+  role             = aws_iam_role.authorizer.arn
+  runtime          = var.lambda_runtime
+  architectures    = ["arm64"]
+  handler          = "authorizer.lambda_handler"
+  filename         = data.archive_file.lambda.output_path
+  source_code_hash = data.archive_file.lambda.output_base64sha256
+  timeout          = 5
+  memory_size      = 128
+
+  environment {
+    variables = {
+      API_KEY_SECRET_ARN = data.aws_secretsmanager_secret.api_key.arn
+    }
+  }
+
+  depends_on = [
+    aws_cloudwatch_log_group.authorizer,
+    aws_iam_role_policy.authorizer,
+  ]
+}
+
+# API Gateway asks the authorizer "is this request allowed?" before calling the triage function.
+# No x-api-key header at all: API Gateway answers 401 without even calling the authorizer.
+# Wrong key: the authorizer says no and API Gateway answers 403.
+# A yes or no is remembered for 5 minutes per key, so the authorizer isn't called on every request.
+resource "aws_apigatewayv2_authorizer" "api_key" {
+  api_id                            = aws_apigatewayv2_api.http.id
+  name                              = "${local.name}-api-key"
+  authorizer_type                   = "REQUEST"
+  authorizer_uri                    = aws_lambda_function.authorizer.invoke_arn
+  authorizer_payload_format_version = "2.0"
+  enable_simple_responses           = true
+  identity_sources                  = ["$request.header.x-api-key"]
+  authorizer_result_ttl_in_seconds  = 300
+}
+
+# Resource-based policy: only this API's authorizer may invoke the authorizer function.
+resource "aws_lambda_permission" "api_gateway_authorizer" {
+  statement_id  = "AllowInvokeFromHttpApiAuthorizer"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.authorizer.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.http.execution_arn}/authorizers/${aws_apigatewayv2_authorizer.api_key.id}"
 }

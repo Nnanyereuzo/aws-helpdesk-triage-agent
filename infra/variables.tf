@@ -17,13 +17,13 @@ variable "environment" {
 }
 
 variable "lambda_runtime" {
-  description = "Python runtime for the Lambda function"
+  description = "Python runtime for the Lambda functions"
   type        = string
   default     = "python3.13"
 }
 
 variable "lambda_timeout_seconds" {
-  description = "Maximum run time for the Lambda function"
+  description = "Maximum run time for the triage Lambda function"
   type        = number
   default     = 15
 }
@@ -55,6 +55,12 @@ variable "openai_secret_name" {
   description = "Name of the Secrets Manager secret holding the OpenAI API key"
   type        = string
   default     = "helpdesk-triage/openai-api-key"
+}
+
+variable "api_key_secret_name" {
+  description = "Name of the Secrets Manager secret holding the key callers must send in the x-api-key header"
+  type        = string
+  default     = "helpdesk-triage/api-key"
 }
 
 variable "throttle_rate_limit" {
